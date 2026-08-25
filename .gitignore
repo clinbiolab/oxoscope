@@ -1,2 +1,5 @@
 /testdata/
 /AGENTS.md
+/oxoscope
+/oxoscope-sanitize
+/*.o
