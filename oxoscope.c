@@ -18,6 +18,10 @@
 #define OXOSCOPE_VERSION "unknown"
 #endif
 
+#ifndef OXOSCOPE_HTSLIB_VERSION
+#define OXOSCOPE_HTSLIB_VERSION "unknown"
+#endif
+
 enum { NCLASS = 6 };
 
 static const char *const class_names[NCLASS] = {
@@ -102,7 +106,9 @@ static int parse_options(int argc, char **argv, options_t *opt)
             if (parse_int(optarg, 1, 256, "thread count", &opt->threads) < 0) return -1;
             break;
         case 'h': usage(stdout); exit(EXIT_SUCCESS);
-        case OPT_VERSION: printf("oxoscope %s\n", OXOSCOPE_VERSION); exit(EXIT_SUCCESS);
+        case OPT_VERSION:
+            printf("oxoscope %s\nhtslib %s\n", OXOSCOPE_VERSION, hts_version());
+            exit(EXIT_SUCCESS);
         default: usage(stderr); return -1;
         }
     }
@@ -605,7 +611,17 @@ int main(int argc, char **argv)
 {
     options_t options;
     stats_t stats = {0};
+    const char *loaded_htslib_version = hts_version();
 
+    if (loaded_htslib_version == NULL ||
+        strcmp(OXOSCOPE_HTSLIB_VERSION, loaded_htslib_version) != 0) {
+        fprintf(stderr, "oxoscope: HTSlib version mismatch: built against %s, loaded %s\n",
+                OXOSCOPE_HTSLIB_VERSION,
+                loaded_htslib_version != NULL ? loaded_htslib_version : "(unknown)");
+        fprintf(stderr, "oxoscope: ensure the intended HTSlib is selected by the dynamic "
+                        "loader (for example, set LD_LIBRARY_PATH on Linux)\n");
+        return EXIT_FAILURE;
+    }
     if (parse_options(argc, argv, &options) < 0) return EXIT_FAILURE;
     if (process(&options, &stats) < 0) return EXIT_FAILURE;
     print_results(&stats);

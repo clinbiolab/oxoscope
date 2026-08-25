@@ -17,6 +17,25 @@ make test
 make sanitize
 ```
 
+To build against a configured, already-built HTSlib source tree instead of the
+installed library, point `HTSLIB` at the tree containing
+`htslib-uninstalled.pc`:
+
+```sh
+make clean
+make HTSLIB=/path/to/htslib
+```
+
+No runtime library path is embedded. On Linux, select that same shared library
+when running the resulting executable, for example:
+
+```sh
+LD_LIBRARY_PATH=/path/to/htslib ./oxoscope --version
+```
+
+Oxoscope refuses to start if the loaded HTSlib release differs from the release
+used at build time.
+
 ## Usage
 
 ```sh

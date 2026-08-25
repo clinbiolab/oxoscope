@@ -16,10 +16,19 @@ expect_version()
     directory=$1
     expected=$2
 
-    make --no-print-directory -C "$directory" >/dev/null
+    if test -n "${HTSLIB:-}"; then
+        make --no-print-directory -C "$directory" HTSLIB="$HTSLIB" >/dev/null
+    else
+        make --no-print-directory -C "$directory" >/dev/null
+    fi
     actual=$("$directory/oxoscope" --version)
-    test "$actual" = "oxoscope $expected" ||
-        fail "expected 'oxoscope $expected', got '$actual'"
+    first=$(printf '%s\n' "$actual" | sed -n '1p')
+    second=$(printf '%s\n' "$actual" | sed -n '2p')
+    test "$first" = "oxoscope $expected" ||
+        fail "expected 'oxoscope $expected', got '$first'"
+    printf '%s\n' "$second" |
+        grep -Eq '^htslib [0-9A-Za-z][0-9A-Za-z._+-]*$' ||
+        fail "invalid loaded HTSlib version '$second'"
 }
 
 mkdir "$CASE_DIR/repository"
@@ -50,5 +59,13 @@ expect_version "$CASE_DIR/repository" "$digest-dev"
 mkdir "$CASE_DIR/outside-git"
 cp "$SOURCE_DIR/Makefile" "$SOURCE_DIR/oxoscope.c" "$CASE_DIR/outside-git/"
 expect_version "$CASE_DIR/outside-git" unknown
+
+mkdir "$CASE_DIR/not-htslib"
+if make --no-print-directory -C "$CASE_DIR/repository" \
+        HTSLIB="$CASE_DIR/not-htslib" >"$CASE_DIR/bad.out" 2>"$CASE_DIR/bad.err"; then
+    fail "invalid HTSLIB tree unexpectedly built"
+fi
+grep -q 'is not a usable configured and built HTSlib tree' "$CASE_DIR/bad.err" ||
+    fail "invalid HTSLIB tree error"
 
 echo "Version tests passed"

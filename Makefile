@@ -1,4 +1,5 @@
 CC ?= cc
+PKG_CONFIG ?= pkg-config
 GIT_VERSION := $(shell \
 	version=$$(git rev-parse --short=7 HEAD 2>/dev/null) || version=unknown; \
 	if [ "$$version" != unknown ]; then \
@@ -8,11 +9,57 @@ GIT_VERSION := $(shell \
 		fi; \
 	fi; \
 	printf '%s' "$$version")
-CPPFLAGS += $(shell pkg-config --cflags htslib)
+
+ifneq ($(strip $(HTSLIB)),)
+HTSLIB_DIR := $(abspath $(HTSLIB))
+HTSLIB_PACKAGE := htslib-uninstalled
+HTSLIB_PKG_CONFIG = PKG_CONFIG_PATH="$(HTSLIB_DIR)$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))" $(PKG_CONFIG)
+HTSLIB_TREE_OK := $(shell \
+	test -f "$(HTSLIB_DIR)/htslib-uninstalled.pc" && \
+	test -f "$(HTSLIB_DIR)/htslib/hts.h" && \
+	{ test -f "$(HTSLIB_DIR)/libhts.so" || test -f "$(HTSLIB_DIR)/libhts.dylib"; } && \
+	$(HTSLIB_PKG_CONFIG) --exists $(HTSLIB_PACKAGE) 2>/dev/null && \
+	test "$$($(HTSLIB_PKG_CONFIG) --variable=pcfiledir $(HTSLIB_PACKAGE) 2>/dev/null)" = \
+	     "$(HTSLIB_DIR)" && \
+	printf yes)
+ifneq ($(HTSLIB_TREE_OK),yes)
+$(error HTSLIB='$(HTSLIB)' is not a usable configured and built HTSlib tree)
+endif
+# Some uninstalled HTSlib metadata retains its configure-time placeholder.
+HTSLIB_VERSION := $(shell \
+	version=$$($(HTSLIB_PKG_CONFIG) --modversion $(HTSLIB_PACKAGE) 2>/dev/null); \
+	if test -z "$$version" || printf '%s\n' "$$version" | grep -q '@'; then \
+		version=$$(cut -d '"' -f 2 "$(HTSLIB_DIR)/version.h" 2>/dev/null); \
+	fi; \
+	printf '%s' "$$version")
+else
+HTSLIB_PACKAGE := htslib
+HTSLIB_PKG_CONFIG = $(PKG_CONFIG)
+HTSLIB_FOUND := $(shell $(HTSLIB_PKG_CONFIG) --exists $(HTSLIB_PACKAGE) 2>/dev/null && printf yes)
+ifneq ($(HTSLIB_FOUND),yes)
+$(error system HTSlib pkg-config metadata is unavailable)
+endif
+HTSLIB_VERSION := $(shell $(HTSLIB_PKG_CONFIG) --modversion $(HTSLIB_PACKAGE) 2>/dev/null)
+endif
+
+HTSLIB_VERSION_OK := $(shell \
+	printf '%s\n' "$(HTSLIB_VERSION)" | \
+	grep -Eq '^[0-9A-Za-z][0-9A-Za-z._+-]*$$' && printf yes)
+ifneq ($(HTSLIB_VERSION_OK),yes)
+$(error could not determine a valid HTSlib build version from $(HTSLIB_PACKAGE))
+endif
+
+HTSLIB_CPPFLAGS := $(shell $(HTSLIB_PKG_CONFIG) --cflags $(HTSLIB_PACKAGE))
+ifneq ($(strip $(HTSLIB)),)
+HTSLIB_CPPFLAGS := $(filter-out -I$(HTSLIB_DIR),$(HTSLIB_CPPFLAGS)) -isystem $(HTSLIB_DIR)
+HTSLIB_CPPFLAGS += -fdebug-prefix-map=$(HTSLIB_DIR)=htslib
+endif
+CPPFLAGS += $(HTSLIB_CPPFLAGS)
 CPPFLAGS += -DOXOSCOPE_VERSION=\"$(GIT_VERSION)\"
+CPPFLAGS += -DOXOSCOPE_HTSLIB_VERSION=\"$(HTSLIB_VERSION)\"
 CFLAGS ?= -O3 -g
 CFLAGS += -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow
-LDLIBS += $(shell pkg-config --libs htslib)
+LDLIBS += $(shell $(HTSLIB_PKG_CONFIG) --libs $(HTSLIB_PACKAGE))
 
 .PHONY: all clean test sanitize FORCE
 

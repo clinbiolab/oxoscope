@@ -153,8 +153,26 @@ grep -q '^5,005 qualifying bases; 1,001 clean substitutions.$' "$CASE_DIR/comma.
 "$PROGRAM" --help >"$CASE_DIR/help.txt"
 grep -q -- '--reference' "$CASE_DIR/help.txt" || fail "help output"
 "$PROGRAM" --version >"$CASE_DIR/version.txt"
-grep -Eq '^oxoscope ([0-9a-f]{7}(-dev)?|unknown)$' "$CASE_DIR/version.txt" ||
+test "$(wc -l <"$CASE_DIR/version.txt")" -eq 2 || fail "version line count"
+sed -n '1p' "$CASE_DIR/version.txt" |
+    grep -Eq '^oxoscope ([0-9a-f]{7}(-dev)?|unknown)$' ||
     fail "version output"
+sed -n '2p' "$CASE_DIR/version.txt" |
+    grep -Eq '^htslib [0-9A-Za-z][0-9A-Za-z._+-]*$' ||
+    fail "HTSlib version output"
+
+"${CC:-cc}" $(pkg-config --cflags htslib) -std=c11 -O1 -g -Wall -Wextra \
+    -Wpedantic -Wconversion -Wshadow \
+    -DOXOSCOPE_HTSLIB_VERSION='"deliberate-mismatch"' oxoscope.c \
+    -o "$CASE_DIR/version_mismatch" $(pkg-config --libs htslib)
+if "$CASE_DIR/version_mismatch" --version >"$CASE_DIR/mismatch.out" \
+        2>"$CASE_DIR/mismatch.err"; then
+    fail "HTSlib version mismatch unexpectedly succeeded"
+fi
+grep -q '^oxoscope: HTSlib version mismatch: built against deliberate-mismatch, loaded ' \
+    "$CASE_DIR/mismatch.err" || fail "HTSlib mismatch versions"
+grep -q 'LD_LIBRARY_PATH' "$CASE_DIR/mismatch.err" || fail "HTSlib mismatch hint"
+
 expect_failure 'invalid MAPQ' "$PROGRAM" -q -1 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"
 expect_failure 'invalid MAPQ' "$PROGRAM" -q nope -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"
 expect_failure 'invalid base quality' "$PROGRAM" -Q 255 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"
