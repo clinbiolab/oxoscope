@@ -152,6 +152,9 @@ grep -q '^5,005 qualifying bases; 1,001 clean substitutions.$' "$CASE_DIR/comma.
 
 "$PROGRAM" --help >"$CASE_DIR/help.txt"
 grep -q -- '--reference' "$CASE_DIR/help.txt" || fail "help output"
+"$PROGRAM" --version >"$CASE_DIR/version.txt"
+grep -Eq '^oxoscope ([0-9a-f]{7}(-dev)?|unknown)$' "$CASE_DIR/version.txt" ||
+    fail "version output"
 expect_failure 'invalid MAPQ' "$PROGRAM" -q -1 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"
 expect_failure 'invalid MAPQ' "$PROGRAM" -q nope -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"
 expect_failure 'invalid base quality' "$PROGRAM" -Q 255 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"

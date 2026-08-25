@@ -14,7 +14,9 @@
 #include <htslib/kstring.h>
 #include <htslib/sam.h>
 
-#define OXOSCOPE_VERSION "0.1.0"
+#ifndef OXOSCOPE_VERSION
+#define OXOSCOPE_VERSION "unknown"
+#endif
 
 enum { NCLASS = 6 };
 
