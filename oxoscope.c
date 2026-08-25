@@ -420,68 +420,183 @@ done:
     return status;
 }
 
-static double median_five(double values[5])
+static void format_count(uint64_t value, char output[32])
 {
-    for (int i = 1; i < 5; ++i) {
-        double value = values[i];
-        int j = i;
-        while (j > 0 && values[j - 1] > value) {
-            values[j] = values[j - 1];
-            --j;
-        }
-        values[j] = value;
-    }
-    return values[2];
+    char reversed[32];
+    size_t length = 0;
+    size_t digits = 0;
+
+    do {
+        if (digits != 0 && digits % 3 == 0) reversed[length++] = ',';
+        reversed[length++] = (char)('0' + value % 10);
+        value /= 10;
+        ++digits;
+    } while (value != 0);
+
+    for (size_t i = 0; i < length; ++i) output[i] = reversed[length - i - 1];
+    output[length] = '\0';
+}
+
+typedef struct {
+    const char *class_name;
+    char substitutions[32];
+    char opportunities[32];
+    char rate[32];
+} table_row_t;
+
+static void print_spaces(int count)
+{
+    for (int i = 0; i < count; ++i) putchar(' ');
 }
 
 static void print_results(const stats_t *stats)
 {
+    static const int display_order[NCLASS] = {3, 0, 2, 4, 1, 5};
     double rates[NCLASS];
-    double others[5];
-    int oi = 0;
+    uint64_t opportunities[NCLASS];
+    table_row_t rows[NCLASS];
+    uint64_t oxo_substitutions = stats->substitutions[3];
+    uint64_t background_substitutions = stats->substitutions[0] +
+                                        stats->substitutions[2] +
+                                        stats->substitutions[4];
+    uint64_t background_opportunities = stats->opportunities_at * 2 +
+                                        stats->opportunities_cg;
+    uint64_t transition_substitutions = stats->substitutions[1] +
+                                        stats->substitutions[5];
+    uint64_t transition_opportunities = stats->opportunities_at +
+                                        stats->opportunities_cg;
+    uint64_t all_transversion_substitutions = oxo_substitutions +
+                                              background_substitutions;
+    double oxo_rate = 0.0;
+    double background_rate = 0.0;
+    double transition_rate = 0.0;
+    char read_text[32];
+    char analyzed_text[32];
+    char bases_text[32];
+    char clean_text[32];
+    uint64_t clean_substitutions = 0;
+    double analyzed_percent = stats->records_read == 0
+                                  ? 0.0
+                                  : 100.0 * (double)stats->records_passing /
+                                    (double)stats->records_read;
 
-    printf("Oxoscope substitution burden\n\n");
-    printf("Class\tSubstitutions\tOpportunities\tRate\tPercent\n");
     for (int i = 0; i < NCLASS; ++i) {
-        uint64_t opportunities = i < 3 ? stats->opportunities_at
-                                      : stats->opportunities_cg;
-        rates[i] = opportunities == 0 ? 0.0
-                                      : (double)stats->substitutions[i] /
-                                        (double)opportunities;
-        printf("%s%s\t%" PRIu64 "\t%" PRIu64 "\t",
-               class_names[i], i == 3 ? " [primary]" : "",
-               stats->substitutions[i], opportunities);
-        if (opportunities == 0) printf("NA\tNA\n");
-        else printf("%.10g\t%.8f%%\n", rates[i], rates[i] * 100.0);
+        opportunities[i] = i < 3 ? stats->opportunities_at
+                                 : stats->opportunities_cg;
+        rates[i] = opportunities[i] == 0 ? 0.0
+                                         : (double)stats->substitutions[i] /
+                                           (double)opportunities[i];
     }
 
-    for (int i = 0; i < NCLASS; ++i)
-        if (i != 3) others[oi++] = rates[i];
+    int class_width = (int)strlen("Substitutions") + 2;
+    int substitutions_width = (int)strlen("Substitutions");
+    int opportunities_width = (int)strlen("Opportunities");
+    int rate_width = (int)strlen("Rate (%)");
+    const int column_gap = 4;
 
-    printf("\nC>A/G>T enrichment: ");
-    if (stats->opportunities_cg == 0) {
-        printf("NA (C>A/G>T has zero qualifying opportunities)\n");
-    } else if (stats->opportunities_at == 0) {
-        printf("NA (three comparison classes have zero qualifying opportunities)\n");
+    for (int row = 0; row < NCLASS; ++row) {
+        int i = display_order[row];
+
+        rows[row].class_name = class_names[i];
+        format_count(stats->substitutions[i], rows[row].substitutions);
+        format_count(opportunities[i], rows[row].opportunities);
+        if (opportunities[i] == 0)
+            snprintf(rows[row].rate, sizeof(rows[row].rate), "NA");
+        else
+            snprintf(rows[row].rate, sizeof(rows[row].rate), "%.5f", rates[i] * 100.0);
+
+        if ((int)strlen(rows[row].class_name) > class_width)
+            class_width = (int)strlen(rows[row].class_name);
+        if ((int)strlen(rows[row].substitutions) > substitutions_width)
+            substitutions_width = (int)strlen(rows[row].substitutions);
+        if ((int)strlen(rows[row].opportunities) > opportunities_width)
+            opportunities_width = (int)strlen(rows[row].opportunities);
+        if ((int)strlen(rows[row].rate) > rate_width)
+            rate_width = (int)strlen(rows[row].rate);
+    }
+
+    int table_width = class_width + substitutions_width + opportunities_width +
+                      rate_width + 2 * column_gap;
+    printf("Substitution burden\n\n");
+    printf("%-*s%*s", class_width, "Class", substitutions_width, "Substitutions");
+    print_spaces(column_gap);
+    printf("%*s", opportunities_width, "Opportunities");
+    print_spaces(column_gap);
+    printf("%*s\n", rate_width, "Rate (%)");
+    for (int i = 0; i < table_width; ++i) putchar('-');
+    putchar('\n');
+    for (int row = 0; row < NCLASS; ++row) {
+        printf("%-*s%*s", class_width, rows[row].class_name,
+               substitutions_width, rows[row].substitutions);
+        print_spaces(column_gap);
+        printf("%*s", opportunities_width, rows[row].opportunities);
+        print_spaces(column_gap);
+        printf("%*s\n", rate_width, rows[row].rate);
+        if (row == 0 || row == 3) putchar('\n');
+    }
+    for (int i = 0; i < table_width; ++i) putchar('-');
+    putchar('\n');
+
+    if (stats->opportunities_cg != 0)
+        oxo_rate = (double)oxo_substitutions / (double)stats->opportunities_cg;
+    if (background_opportunities != 0)
+        background_rate = (double)background_substitutions /
+                          (double)background_opportunities;
+    if (transition_opportunities != 0)
+        transition_rate = (double)transition_substitutions /
+                          (double)transition_opportunities;
+
+    printf("\nSummary\n\n");
+    if (stats->opportunities_cg == 0)
+        printf("%-19sNA (zero qualifying C/G opportunities)\n", "OxoG rate");
+    else
+        printf("%-19s%.5f%%\n", "OxoG rate", oxo_rate * 100.0);
+
+    if (background_opportunities == 0)
+        printf("%-19sNA (zero pooled opportunities)\n", "Other TV rate");
+    else
+        printf("%-19s%.5f%%\n", "Other TV rate", background_rate * 100.0);
+
+    if (stats->opportunities_cg == 0 || background_opportunities == 0) {
+        printf("%-19sNA (one or more rates have zero opportunities)\n",
+               "OxoG enrichment");
+    } else if (background_rate == 0.0) {
+        if (oxo_rate == 0.0)
+            printf("%-19sNA (OxoG and background rates are both zero)\n",
+                   "OxoG enrichment");
+        else
+            printf("%-19sinfinite (background transversion rate is zero)\n",
+                   "OxoG enrichment");
     } else {
-        double median = median_five(others);
-        if (median == 0.0) {
-            if (rates[3] == 0.0)
-                printf("NA (C>A/G>T rate and comparison median are zero)\n");
-            else
-                printf("infinite (comparison median is zero)\n");
-        } else {
-            printf("%.6f x (comparison median %.10g)\n", rates[3] / median, median);
-        }
+        printf("%-19s%.2fx\n", "OxoG enrichment", oxo_rate / background_rate);
     }
 
-    uint64_t clean = 0;
-    for (int i = 0; i < NCLASS; ++i) clean += stats->substitutions[i];
-    printf("\nProcessing summary\n");
-    printf("Alignment records read:\t%" PRIu64 "\n", stats->records_read);
-    printf("Alignment records passing filters:\t%" PRIu64 "\n", stats->records_passing);
-    printf("Qualifying aligned base observations:\t%" PRIu64 "\n", stats->observations);
-    printf("Clean substitutions counted:\t%" PRIu64 "\n", clean);
+    if (all_transversion_substitutions == 0)
+        printf("%-19sNA (zero observed transversions)\n", "OxoG share of TV");
+    else
+        printf("%-19s%.2f%%\n", "OxoG share of TV",
+               100.0 * (double)oxo_substitutions /
+               (double)all_transversion_substitutions);
+
+    if (transition_opportunities == 0 || transition_rate == 0.0 ||
+        background_opportunities == 0 || stats->opportunities_cg == 0) {
+        printf("%-19sNA (transition rate is zero or an aggregate rate has "
+               "zero opportunities)\n", "Rate composition");
+    } else {
+        printf("%-19s%.2f : %.2f : %.2f\n", "Rate composition", 1.0,
+               background_rate / transition_rate, oxo_rate / transition_rate);
+    }
+
+    format_count(stats->records_read, read_text);
+    format_count(stats->records_passing, analyzed_text);
+    format_count(stats->observations, bases_text);
+    for (int i = 0; i < NCLASS; ++i) clean_substitutions += stats->substitutions[i];
+    format_count(clean_substitutions, clean_text);
+    printf("\nProcessing report\n\n");
+    printf("%s alignments read; %s analyzed (%.2f%%).\n", read_text,
+           analyzed_text, analyzed_percent);
+    printf("%s qualifying bases; %s clean substitutions.\n", bases_text,
+           clean_text);
 }
 
 int main(int argc, char **argv)

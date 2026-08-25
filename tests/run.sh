@@ -72,26 +72,83 @@ EOF
 samtools view -b -o "$CASE_DIR/cases.bam" "$CASE_DIR/cases.sam"
 "$PROGRAM" -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam" >"$CASE_DIR/result.txt"
 
-awk -F '\t' '
-BEGIN {
-    expected["A>C / T>G"]="3 109"
-    expected["A>G / T>C"]="3 109"
-    expected["A>T / T>A"]="2 109"
-    expected["C>A / G>T [primary]"]="2 8"
-    expected["C>G / G>C"]="2 8"
-    expected["C>T / G>A"]="2 8"
-}
-$1 in expected {
-    if (($2 " " $3) != expected[$1]) exit 1
-    seen++
-}
-END { if (seen != 6) exit 1 }
-' "$CASE_DIR/result.txt" || fail "substitution counts or opportunities differ"
+for row in \
+    '^C>A / G>T +2 +8 +25\.00000$' \
+    '^A>C / T>G +3 +109 +2\.75229$' \
+    '^A>T / T>A +2 +109 +1\.83486$' \
+    '^C>G / G>C +2 +8 +25\.00000$' \
+    '^A>G / T>C +3 +109 +2\.75229$' \
+    '^C>T / G>A +2 +8 +25\.00000$'; do
+    grep -Eq "$row" "$CASE_DIR/result.txt" || fail "substitution row: $row"
+done
+grep -q '^30 alignments read; 24 analyzed (80.00%).$' "$CASE_DIR/result.txt" || fail "processing report"
+grep -q '^117 qualifying bases; 14 clean substitutions.$' "$CASE_DIR/result.txt" || fail "processing counts"
+grep -q '^OxoG rate          25.00000%$' "$CASE_DIR/result.txt" || fail "OxoG rate"
+grep -q '^Other TV rate      3.09735%$' "$CASE_DIR/result.txt" || fail "background transversion rate"
+grep -q '^OxoG enrichment    8.07x$' "$CASE_DIR/result.txt" || fail "OxoG enrichment"
+grep -q '^OxoG share of TV   22.22%$' "$CASE_DIR/result.txt" || fail "OxoG fraction"
+grep -q '^Rate composition   1.00 : 0.72 : 5.85$' "$CASE_DIR/result.txt" || fail "rate composition"
+grep -q '^Substitution burden$' "$CASE_DIR/result.txt" || fail "substitution heading"
+grep -q '^Summary$' "$CASE_DIR/result.txt" || fail "summary heading"
+grep -q '^Processing report$' "$CASE_DIR/result.txt" || fail "processing heading"
+grep -q '^---------------------------------------------------------$' "$CASE_DIR/result.txt" || fail "table separators"
+if grep -q '\[primary\]' "$CASE_DIR/result.txt"; then fail "obsolete primary label"; fi
+if grep -q "$(printf '\t')" "$CASE_DIR/result.txt"; then fail "tab in human-readable output"; fi
+awk '
+$0 ~ /^C>A \/ G>T/ { oxo = NR }
+$0 ~ /^A>C \/ T>G/ { other1 = NR }
+$0 ~ /^A>T \/ T>A/ { other2 = NR }
+$0 ~ /^C>G \/ G>C/ { other3 = NR }
+$0 ~ /^A>G \/ T>C/ { transition1 = NR }
+$0 ~ /^C>T \/ G>A/ { transition2 = NR }
+END {
+    if (!(other1 == oxo + 2 && other2 == other1 + 1 &&
+          other3 == other2 + 1 && transition1 == other3 + 2 &&
+          transition2 == transition1 + 1)) exit 1
+}' "$CASE_DIR/result.txt" || fail "substitution grouping/order"
 
-grep -q '^Alignment records read:	30$' "$CASE_DIR/result.txt" || fail "record count"
-grep -q '^Alignment records passing filters:	24$' "$CASE_DIR/result.txt" || fail "passing count"
-grep -q '^Qualifying aligned base observations:	117$' "$CASE_DIR/result.txt" || fail "observation count"
-grep -q '^Clean substitutions counted:	14$' "$CASE_DIR/result.txt" || fail "clean count"
+"$PROGRAM" -q 61 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam" >"$CASE_DIR/zero.txt"
+grep -q 'NA' "$CASE_DIR/zero.txt" || fail "zero-denominator handling"
+if grep -Eiq 'nan|inf' "$CASE_DIR/zero.txt"; then fail "unexplained zero-denominator output"; fi
+grep -q '^30 alignments read; 0 analyzed (0.00%).$' "$CASE_DIR/zero.txt" || fail "zero-analyzed percentage"
+
+cat >"$CASE_DIR/empty.sam" <<'EOF'
+@HD	VN:1.6	SO:coordinate
+@SQ	SN:chr1	LN:500
+EOF
+samtools view -b -o "$CASE_DIR/empty.bam" "$CASE_DIR/empty.sam"
+"$PROGRAM" -r "$CASE_DIR/ref.fa" "$CASE_DIR/empty.bam" >"$CASE_DIR/empty.txt"
+grep -q '^0 alignments read; 0 analyzed (0.00%).$' "$CASE_DIR/empty.txt" || fail "zero-record percentage"
+if grep -Eiq 'nan|inf' "$CASE_DIR/empty.txt"; then fail "zero-record NaN/inf"; fi
+
+"${CC:-cc}" $(pkg-config --cflags htslib) -std=c11 -O1 -g -Wall -Wextra \
+    -Wpedantic -Wconversion -Wshadow tests/format_table_test.c \
+    -o "$CASE_DIR/format_table_test" $(pkg-config --libs htslib)
+"$CASE_DIR/format_table_test" >"$CASE_DIR/large.txt"
+grep -Eq '^C>A / G>T +18,446,744,073,709,551,615 +18,446,744,073,709,551,615 +100\.00000$' \
+    "$CASE_DIR/large.txt" || fail "large uint64 table formatting"
+awk '
+$0 ~ /^Class / { header = NR; width = length($0) }
+$0 ~ /^C>A \/ G>T/ { row = NR; if (length($0) != width) exit 1 }
+$0 ~ /^-+$/ { separators++; if (length($0) != width) exit 1 }
+END { if (header == 0 || row == 0 || separators != 2) exit 1 }
+' "$CASE_DIR/large.txt" || fail "dynamic large table width"
+if grep -q "$(printf '\t')" "$CASE_DIR/large.txt"; then fail "tab in large human-readable output"; fi
+
+awk 'BEGIN {
+    print "@HD\tVN:1.6\tSO:coordinate"
+    print "@SQ\tSN:chr1\tLN:500"
+    for (i = 1; i <= 1001; ++i)
+        print "comma" i "\t0\tchr1\t1\t60\t5M\t*\t0\t0\tAACAA\tIIIII"
+}' >"$CASE_DIR/comma.sam"
+samtools view -b -o "$CASE_DIR/comma.bam" "$CASE_DIR/comma.sam"
+"$PROGRAM" -r "$CASE_DIR/ref.fa" "$CASE_DIR/comma.bam" >"$CASE_DIR/comma.txt"
+grep -Eq '^A>C / T>G +1,001 +5,005 +20\.00000$' "$CASE_DIR/comma.txt" ||
+    fail "comma-grouped table counts"
+grep -q '^1,001 alignments read; 1,001 analyzed (100.00%).$' "$CASE_DIR/comma.txt" ||
+    fail "comma-grouped processing counts"
+grep -q '^5,005 qualifying bases; 1,001 clean substitutions.$' "$CASE_DIR/comma.txt" ||
+    fail "comma-grouped observation counts"
 
 "$PROGRAM" --help >"$CASE_DIR/help.txt"
 grep -q -- '--reference' "$CASE_DIR/help.txt" || fail "help output"

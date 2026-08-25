@@ -2,8 +2,10 @@
 
 Oxoscope is a small, fast command-line QC tool that measures clean, isolated
 single-base substitutions directly from coordinate-sorted BAM or CRAM files.
-It reports all six reverse-complement-normalized substitution classes and the
-enrichment of `C>A / G>T` over the median rate of the other five classes.
+It reports all six reverse-complement-normalized substitution classes, the
+absolute `C>A / G>T` rate, its enrichment over a pooled opportunity-normalized
+background transversion rate, its fraction of observed transversions, and a
+broad opportunity-normalized rate composition.
 
 ## Build and test
 
