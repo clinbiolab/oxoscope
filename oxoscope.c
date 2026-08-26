@@ -22,7 +22,7 @@
 #define OXOSCOPE_HTSLIB_VERSION "unknown"
 #endif
 
-enum { NCLASS = 6 };
+enum { NCLASS = 6, MAPQ_UNAVAILABLE = 255 };
 
 static const char *const class_names[NCLASS] = {
     "A>C / T>G", "A>G / T>C", "A>T / T>A",
@@ -44,6 +44,7 @@ typedef struct {
     int mapq;
     int baseq;
     int threads;
+    int include_mapq_255;
 } options_t;
 
 static void usage(FILE *stream)
@@ -55,7 +56,8 @@ static void usage(FILE *stream)
             "\n"
             "Options:\n"
             "  -r, --reference FILE  Reference FASTA (required; indexed with .fai)\n"
-            "  -q, --mapq INT         Minimum mapping quality [30]\n"
+            "  -q, --mapq INT         Minimum mapping quality, 0..254; 255 excluded [30]\n"
+            "      --include-mapq-255 Include MAPQ 255 regardless of -q (e.g. STAR)\n"
             "  -Q, --baseq INT        Minimum base quality [20]\n"
             "  -t, --threads INT      HTSlib decoding threads [2]\n"
             "  -h, --help             Show this help and exit\n"
@@ -80,10 +82,11 @@ static int parse_int(const char *text, int min, int max, const char *name, int *
 
 static int parse_options(int argc, char **argv, options_t *opt)
 {
-    enum { OPT_VERSION = 1000 };
+    enum { OPT_VERSION = 1000, OPT_INCLUDE_MAPQ_255 };
     static const struct option long_options[] = {
         {"reference", required_argument, NULL, 'r'},
         {"mapq", required_argument, NULL, 'q'},
+        {"include-mapq-255", no_argument, NULL, OPT_INCLUDE_MAPQ_255},
         {"baseq", required_argument, NULL, 'Q'},
         {"threads", required_argument, NULL, 't'},
         {"help", no_argument, NULL, 'h'},
@@ -97,7 +100,8 @@ static int parse_options(int argc, char **argv, options_t *opt)
         switch (c) {
         case 'r': opt->reference = optarg; break;
         case 'q':
-            if (parse_int(optarg, 0, 255, "MAPQ", &opt->mapq) < 0) return -1;
+            if (parse_int(optarg, 0, MAPQ_UNAVAILABLE - 1,
+                          "MAPQ", &opt->mapq) < 0) return -1;
             break;
         case 'Q':
             if (parse_int(optarg, 0, 254, "base quality", &opt->baseq) < 0) return -1;
@@ -106,6 +110,7 @@ static int parse_options(int argc, char **argv, options_t *opt)
             if (parse_int(optarg, 1, 256, "thread count", &opt->threads) < 0) return -1;
             break;
         case 'h': usage(stdout); exit(EXIT_SUCCESS);
+        case OPT_INCLUDE_MAPQ_255: opt->include_mapq_255 = 1; break;
         case OPT_VERSION:
             printf("oxoscope %s\nhtslib %s\n", OXOSCOPE_VERSION, hts_version());
             exit(EXIT_SUCCESS);
@@ -399,7 +404,9 @@ static int process(const options_t *opt, stats_t *stats)
             previous_pos = pos;
         }
 
-        if ((record->core.flag & excluded) != 0 || record->core.qual < opt->mapq)
+        if ((record->core.flag & excluded) != 0 ||
+            (record->core.qual == MAPQ_UNAVAILABLE && !opt->include_mapq_255) ||
+            record->core.qual < opt->mapq)
             continue;
         ++stats->records_passing;
 

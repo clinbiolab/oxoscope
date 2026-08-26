@@ -63,7 +63,8 @@ The alignment file must be coordinate-sorted. Oxoscope checks the header sort de
 | Option | Default | Description |
 | --- | ---: | --- |
 | `-r, --reference FILE` | required | Indexed reference FASTA used for read/reference comparison and CRAM decoding. |
-| `-q, --mapq INT` | `30` | Minimum alignment mapping quality, from 0 to 255. |
+| `-q, --mapq INT` | `30` | Minimum alignment mapping quality, from 0 to 254. MAPQ 255 is excluded by default. |
+| `--include-mapq-255` | off | Include MAPQ 255 records regardless of `-q` (used by aligners like STAR). |
 | `-Q, --baseq INT` | `20` | Minimum base quality, from 0 to 254. Missing qualities are excluded. |
 | `-t, --threads INT` | `2` | Number of HTSlib decoding threads, from 1 to 256. |
 | `-h, --help` | — | Show command-line help and exit. |

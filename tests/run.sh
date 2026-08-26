@@ -67,6 +67,7 @@ duplicate	1024	chr1	251	60	5M	*	0	0	AACAA	IIIII
 secondary	256	chr1	261	60	5M	*	0	0	AACAA	IIIII
 supplementary	2048	chr1	271	60	5M	*	0	0	AACAA	IIIII
 qcfail	512	chr1	281	60	5M	*	0	0	AACAA	IIIII
+unavailablemapq	0	chr1	291	255	5M	*	0	0	AACAA	IIIII
 unmapped	4	*	0	0	*	*	0	0	AAAAA	IIIII
 EOF
 
@@ -82,7 +83,7 @@ for row in \
     '^C>T / G>A +2 +6 +33\.33333$'; do
     grep -Eq "$row" "$CASE_DIR/result.txt" || fail "substitution row: $row"
 done
-grep -q '^30 alignments read; 24 analyzed (80.00%).$' "$CASE_DIR/result.txt" || fail "processing report"
+grep -q '^31 alignments read; 24 analyzed (77.42%).$' "$CASE_DIR/result.txt" || fail "processing report"
 grep -q '^117 qualifying bases; 14 clean substitutions.$' "$CASE_DIR/result.txt" || fail "processing counts"
 grep -q '^OxoG rate          33.33333%$' "$CASE_DIR/result.txt" || fail "OxoG rate"
 grep -q '^Other TV rate      29.16667%$' "$CASE_DIR/result.txt" || fail "background transversion rate"
@@ -149,10 +150,34 @@ grep -q '^15 alignments read; 10 analyzed (66.67%).$' \
 grep -q '^54 qualifying bases; 2 clean substitutions.$' \
     "$CASE_DIR/observable.txt" || fail "observable processing counts"
 
+cat >"$CASE_DIR/mapq.sam" <<'EOF'
+@HD	VN:1.6	SO:coordinate
+@SQ	SN:chr1	LN:500
+availablemapq	0	chr1	431	254	5M	*	0	0	AACAA	IIIII
+unavailablemapq	0	chr1	441	255	5M	*	0	0	AACAA	IIIII
+EOF
+samtools view -b -o "$CASE_DIR/mapq.bam" "$CASE_DIR/mapq.sam"
+"$PROGRAM" -q 254 -r "$CASE_DIR/ref.fa" "$CASE_DIR/mapq.bam" \
+    >"$CASE_DIR/mapq.txt"
+grep -Eq '^A>C / T>G +1 +1 +100\.00000$' "$CASE_DIR/mapq.txt" ||
+    fail "MAPQ 254 accepted and MAPQ 255 excluded"
+grep -q '^2 alignments read; 1 analyzed (50.00%).$' "$CASE_DIR/mapq.txt" ||
+    fail "unavailable MAPQ record count"
+grep -q '^5 qualifying bases; 1 clean substitutions.$' "$CASE_DIR/mapq.txt" ||
+    fail "unavailable MAPQ base count"
+"$PROGRAM" -q 254 --include-mapq-255 -r "$CASE_DIR/ref.fa" \
+    "$CASE_DIR/mapq.bam" >"$CASE_DIR/mapq-255.txt"
+grep -Eq '^A>C / T>G +2 +2 +100\.00000$' "$CASE_DIR/mapq-255.txt" ||
+    fail "MAPQ 255 override substitution count"
+grep -q '^2 alignments read; 2 analyzed (100.00%).$' \
+    "$CASE_DIR/mapq-255.txt" || fail "MAPQ 255 override record count"
+grep -q '^10 qualifying bases; 2 clean substitutions.$' \
+    "$CASE_DIR/mapq-255.txt" || fail "MAPQ 255 override base count"
+
 "$PROGRAM" -q 61 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam" >"$CASE_DIR/zero.txt"
 grep -q 'NA' "$CASE_DIR/zero.txt" || fail "zero-denominator handling"
 if grep -Eiq 'nan|inf' "$CASE_DIR/zero.txt"; then fail "unexplained zero-denominator output"; fi
-grep -q '^30 alignments read; 0 analyzed (0.00%).$' "$CASE_DIR/zero.txt" || fail "zero-analyzed percentage"
+grep -q '^31 alignments read; 0 analyzed (0.00%).$' "$CASE_DIR/zero.txt" || fail "zero-analyzed percentage"
 
 cat >"$CASE_DIR/empty.sam" <<'EOF'
 @HD	VN:1.6	SO:coordinate
@@ -194,6 +219,8 @@ grep -q '^5,005 qualifying bases; 1,001 clean substitutions.$' "$CASE_DIR/comma.
 
 "$PROGRAM" --help >"$CASE_DIR/help.txt"
 grep -q -- '--reference' "$CASE_DIR/help.txt" || fail "help output"
+grep -Fq -- '0..254; 255 excluded' "$CASE_DIR/help.txt" || fail "MAPQ help output"
+grep -Fq -- '--include-mapq-255' "$CASE_DIR/help.txt" || fail "MAPQ 255 help output"
 "$PROGRAM" --version >"$CASE_DIR/version.txt"
 test "$(wc -l <"$CASE_DIR/version.txt")" -eq 2 || fail "version line count"
 sed -n '1p' "$CASE_DIR/version.txt" |
@@ -216,6 +243,7 @@ grep -q '^oxoscope: HTSlib version mismatch: built against deliberate-mismatch, 
 grep -q 'LD_LIBRARY_PATH' "$CASE_DIR/mismatch.err" || fail "HTSlib mismatch hint"
 
 expect_failure 'invalid MAPQ' "$PROGRAM" -q -1 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"
+expect_failure 'invalid MAPQ' "$PROGRAM" -q 255 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"
 expect_failure 'invalid MAPQ' "$PROGRAM" -q nope -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"
 expect_failure 'invalid base quality' "$PROGRAM" -Q 255 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"
 expect_failure 'invalid thread count' "$PROGRAM" -t 0 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam"
