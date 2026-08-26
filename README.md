@@ -70,7 +70,7 @@ The alignment file must be coordinate-sorted. Oxoscope checks the header sort de
 | `-h, --help` | — | Show command-line help and exit. |
 | `--version` | — | Show the Oxoscope source version and loaded HTSlib version, then exit. |
 
-Unmapped, secondary, supplementary, duplicate, and vendor/platform QC-failed records are excluded, as are records below the MAPQ threshold. Proper pairing and a mapped mate are not required. Oxoscope does not correct overlapping mates, so overlapping observations may contribute independently.
+Unmapped, secondary, supplementary, duplicate, vendor/platform QC-failed, and missing-SEQ records are excluded, as are records below the MAPQ threshold. Proper pairing and a mapped mate are not required. Oxoscope does not correct overlapping mates, so overlapping observations may contribute independently.
 
 At the base level, only canonical A, C, G, and T read/reference observations meeting the base-quality threshold are eligible. Ambiguous bases and missing qualities are excluded. A mismatch is counted only when its immediate aligned neighbors on both sides are qualifying matches; mismatches at alignment-block boundaries, in adjacent mismatch runs, or next to insertions, deletions, reference skips, or clipping are not counted. The same flank requirement defines substitution opportunities: a central eligible observation contributes an opportunity only when both immediate aligned neighbors are qualifying matches. Oxoscope compares the packed read sequence directly with the reference and does not use MD tags.
 

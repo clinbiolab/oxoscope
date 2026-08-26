@@ -406,7 +406,7 @@ static int process(const options_t *opt, stats_t *stats)
 
         if ((record->core.flag & excluded) != 0 ||
             (record->core.qual == MAPQ_UNAVAILABLE && !opt->include_mapq_255) ||
-            record->core.qual < opt->mapq)
+            record->core.qual < opt->mapq || record->core.l_qseq == 0)
             continue;
         ++stats->records_passing;
 

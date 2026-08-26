@@ -174,6 +174,21 @@ grep -q '^2 alignments read; 2 analyzed (100.00%).$' \
 grep -q '^10 qualifying bases; 2 clean substitutions.$' \
     "$CASE_DIR/mapq-255.txt" || fail "MAPQ 255 override base count"
 
+cat >"$CASE_DIR/seq.sam" <<'EOF'
+@HD	VN:1.6	SO:coordinate
+@SQ	SN:chr1	LN:500
+storedseq	0	chr1	451	60	5M	*	0	0	AACAA	IIIII
+missingseq	0	chr1	461	60	5M	*	0	0	*	*
+EOF
+samtools view -b -o "$CASE_DIR/seq.bam" "$CASE_DIR/seq.sam"
+"$PROGRAM" -r "$CASE_DIR/ref.fa" "$CASE_DIR/seq.bam" >"$CASE_DIR/seq.txt"
+grep -Eq '^A>C / T>G +1 +1 +100\.00000$' "$CASE_DIR/seq.txt" ||
+    fail "missing SEQ substitution count"
+grep -q '^2 alignments read; 1 analyzed (50.00%).$' "$CASE_DIR/seq.txt" ||
+    fail "missing SEQ record count"
+grep -q '^5 qualifying bases; 1 clean substitutions.$' "$CASE_DIR/seq.txt" ||
+    fail "missing SEQ base count"
+
 "$PROGRAM" -q 61 -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam" >"$CASE_DIR/zero.txt"
 grep -q 'NA' "$CASE_DIR/zero.txt" || fail "zero-denominator handling"
 if grep -Eiq 'nan|inf' "$CASE_DIR/zero.txt"; then fail "unexplained zero-denominator output"; fi
