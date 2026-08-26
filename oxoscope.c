@@ -225,6 +225,7 @@ static int scan_record(const bam1_t *record, const char *reference,
     int left_match = 0;
     int pending = 0;
     uint8_t pending_class = 0;
+    uint8_t pending_opportunity_ref = 0;
 
     if (qlen <= 0) return 0;
 
@@ -253,6 +254,17 @@ static int scan_record(const bam1_t *record, const char *reference,
                 int eligible = ref != 0 && read != 0 && qual != 255 && qual >= min_baseq;
                 int match = eligible && ref == read;
 
+                if (pending_opportunity_ref != 0) {
+                    if (match) {
+                        if (pending_opportunity_ref == 1 ||
+                            pending_opportunity_ref == 4)
+                            ++stats->opportunities_at;
+                        else
+                            ++stats->opportunities_cg;
+                    }
+                    pending_opportunity_ref = 0;
+                }
+
                 if (pending) {
                     if (match) {
                         ++stats->substitutions[pending_class];
@@ -262,8 +274,7 @@ static int scan_record(const bam1_t *record, const char *reference,
 
                 if (eligible) {
                     ++stats->observations;
-                    if (ref == 1 || ref == 4) ++stats->opportunities_at;
-                    else ++stats->opportunities_cg;
+                    if (left_match) pending_opportunity_ref = ref;
 
                     if (!match) {
                         if (left_match) {
@@ -285,7 +296,7 @@ static int scan_record(const bam1_t *record, const char *reference,
                 return -1;
             }
             qpos += length;
-            left_match = pending = 0;
+            left_match = pending = pending_opportunity_ref = 0;
         } else if (op == BAM_CDEL || op == BAM_CREF_SKIP) {
             if (rpos < 0 || (hts_pos_t)length > reference_len - rpos) {
                 fprintf(stderr, "oxoscope: CIGAR for read '%s' consumes beyond contig\n",
@@ -293,9 +304,9 @@ static int scan_record(const bam1_t *record, const char *reference,
                 return -1;
             }
             rpos += length;
-            left_match = pending = 0;
+            left_match = pending = pending_opportunity_ref = 0;
         } else if (op == BAM_CHARD_CLIP || op == BAM_CPAD) {
-            left_match = pending = 0;
+            left_match = pending = pending_opportunity_ref = 0;
         } else {
             fprintf(stderr, "oxoscope: unsupported CIGAR operation %d in read '%s'\n",
                     op, bam_get_qname(record));

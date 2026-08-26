@@ -13,7 +13,7 @@ Oxoscope does not call variants or use an external VCF; it measures the **global
 * A>G / T>C
 * C>T / G>A
 
-Each class is normalized by the number of qualifying reference bases at which that substitution could have occurred.
+Each class is normalized by the number of qualifying reference bases flanked by qualifying matching bases, the contexts in which that substitution could have been counted.
 
 ## Installation
 
@@ -71,7 +71,7 @@ The alignment file must be coordinate-sorted. Oxoscope checks the header sort de
 
 Unmapped, secondary, supplementary, duplicate, and vendor/platform QC-failed records are excluded, as are records below the MAPQ threshold. Proper pairing and a mapped mate are not required. Oxoscope does not correct overlapping mates, so overlapping observations may contribute independently.
 
-At the base level, only canonical A, C, G, and T read/reference observations meeting the base-quality threshold are eligible. Ambiguous bases and missing qualities are excluded. A mismatch is counted only when its immediate aligned neighbors on both sides are qualifying matches; mismatches at alignment-block boundaries, in adjacent mismatch runs, or next to insertions, deletions, reference skips, or clipping are not counted. Oxoscope compares the packed read sequence directly with the reference and does not use MD tags.
+At the base level, only canonical A, C, G, and T read/reference observations meeting the base-quality threshold are eligible. Ambiguous bases and missing qualities are excluded. A mismatch is counted only when its immediate aligned neighbors on both sides are qualifying matches; mismatches at alignment-block boundaries, in adjacent mismatch runs, or next to insertions, deletions, reference skips, or clipping are not counted. The same flank requirement defines substitution opportunities: a central eligible observation contributes an opportunity only when both immediate aligned neighbors are qualifying matches. Oxoscope compares the packed read sequence directly with the reference and does not use MD tags.
 
 ## Example
 
@@ -91,23 +91,23 @@ Substitution burden
 
 Class          Substitutions    Opportunities    Rate (%)
 ---------------------------------------------------------
-C>A / G>T            887,358    1,464,912,444     0.06057
+C>A / G>T            887,358    1,396,635,974     0.06354
 
-A>C / T>G            166,828    1,533,893,242     0.01088
-A>T / T>A            146,879    1,533,893,242     0.00958
-C>G / G>C            229,352    1,464,912,444     0.01566
+A>C / T>G            166,828    1,485,114,532     0.01123
+A>T / T>A            146,879    1,485,114,532     0.00989
+C>G / G>C            229,352    1,396,635,974     0.01642
 
-A>G / T>C            801,497    1,533,893,242     0.05225
-C>T / G>A            840,146    1,464,912,444     0.05735
+A>G / T>C            801,497    1,485,114,532     0.05397
+C>T / G>A            840,146    1,396,635,974     0.06015
 ---------------------------------------------------------
 
 Summary
 
-OxoG rate          0.06057%
-Other TV rate      0.01198%
-OxoG enrichment    5.06x
+OxoG rate          0.06354%
+Other TV rate      0.01244%
+OxoG enrichment    5.11x
 OxoG share of TV   62.03%
-Rate composition   1.00 : 0.22 : 1.11
+Rate composition   1.00 : 0.22 : 1.12
 
 Processing report
 
@@ -115,7 +115,7 @@ Processing report
 2,998,805,686 qualifying bases; 3,072,060 clean substitutions.
 ```
 
-`Substitutions` is the number of qualifying mismatches in each complementary substitution class. `Opportunities` is the corresponding number of qualifying reference-base observations at which substitutions of that class could have been observed, and `Rate (%)` is their ratio expressed as a percentage.
+`Substitutions` is the number of qualifying mismatches in each complementary substitution class. `Opportunities` is the corresponding number of qualifying reference-base observations with qualifying matching bases on both immediate aligned flanks, and `Rate (%)` is their ratio expressed as a percentage.
 
 `OxoG rate` is the opportunity-normalized C>A / G>T rate. `Other TV rate` pools the substitution counts and opportunities of the other three transversion classes; it is not a mean of their individual rates. `OxoG enrichment` is the OxoG rate divided by that pooled background rate. `OxoG share of TV` is the count-based fraction of all observed transversions belonging to the C>A / G>T class. `Rate composition` is the opportunity-normalized aggregate rate ratio `transitions : other-TV : OxoG`, with the transition rate fixed to 1.00.
 
