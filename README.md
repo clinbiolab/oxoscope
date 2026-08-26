@@ -137,7 +137,7 @@ The current implementation keeps the complete reference sequence of the active c
 
 With CRAM input, HTSlib also loads reference sequence internally and may keep additional contigs live during threaded decoding, so CRAM can require substantially more memory than BAM. Memory use remains bounded by reference and decoder state rather than growing with the number of alignments processed.
 
-## AI-assisted development
+## AI use disclosure
 
 Oxoscope was developed with extensive assistance from OpenAI Codex and ChatGPT, including implementation, code review, testing, performance investigation, and documentation. Scientific requirements, validation, and final design decisions were human-directed.
 
