@@ -1,55 +1,142 @@
 # Oxoscope
 
-Oxoscope is a small, fast command-line QC tool that measures clean, isolated
-single-base substitutions directly from coordinate-sorted BAM or CRAM files.
-It reports all six reverse-complement-normalized substitution classes, the
-absolute `C>A / G>T` rate, its enrichment over a pooled opportunity-normalized
-background transversion rate, its fraction of observed transversions, and a
-broad opportunity-normalized rate composition.
+**A fast CLI tool for detecting excess OxoG-class (C>A / G>T) substitutions in BAM/CRAM files.**
 
-## Build and test
+Oxoscope looks for an excess of C>A / G>T substitutions, a sequencing-data signature associated with oxidative DNA damage during library preparation. Such artifacts can masquerade as real low-frequency variants and may survive simple variant-level filters.
 
-HTSlib development files must be available through `pkg-config`.
+Oxoscope does not call variants or use an external VCF; it measures the **global substitution signature** from aligned reads and reports how strongly C>A / G>T substitutions are enriched relative to the pooled non-OxoG transversion background. For each qualifying alignment, Oxoscope compares the read sequence with the reference genome and counts isolated single-base mismatches flanked by qualifying matching bases within the same alignment block. Complementary substitutions are combined into six classes:
 
-```sh
+* C>A / G>T — the OxoG-associated class
+* A>C / T>G
+* A>T / T>A
+* C>G / G>C
+* A>G / T>C
+* C>T / G>A
+
+Each class is normalized by the number of qualifying reference bases at which that substitution could have occurred.
+
+## Installation
+
+Oxoscope requires a C compiler, standard build tools, and HTSlib.
+
+```bash
+git clone https://github.com/clinbiolab/oxoscope.git
+cd oxoscope
 make
-make test
-make sanitize
 ```
 
-To build against a configured, already-built HTSlib source tree instead of the
-installed library, point `HTSLIB` at the tree containing
-`htslib-uninstalled.pc`:
+On Debian-based systems, the required build environment can be installed with:
 
-```sh
+```bash
+sudo apt-get update
+sudo apt-get install build-essential pkg-config libhts-dev
+```
+
+To build against a configured and successfully built HTSlib source tree instead of the system HTSlib:
+
+```bash
 make clean
 make HTSLIB=/path/to/htslib
 ```
 
-No runtime library path is embedded. On Linux, select that same shared library
-when running the resulting executable, for example:
+The tree must contain `htslib-uninstalled.pc` and the built shared library. The executable must then be run with the same HTSlib version available to the dynamic loader, for example on Linux:
 
-```sh
-LD_LIBRARY_PATH=/path/to/htslib ./oxoscope --version
+```bash
+LD_LIBRARY_PATH=/path/to/htslib ./oxoscope ...
 ```
 
-Oxoscope refuses to start if the loaded HTSlib release differs from the release
-used at build time.
+Oxoscope records the HTSlib version it was built against and refuses to run if the loaded runtime version does not match.
 
 ## Usage
 
-```sh
+```bash
 ./oxoscope [options] -r reference.fa input.bam
 ./oxoscope [options] -r reference.fa input.cram
 ```
 
-The FASTA and its `.fai` index must match every sequence name and length in the
-alignment header. Input is scanned sequentially and does not need an alignment
-index. Run `./oxoscope --help` for option details.
+The reference is required for both BAM and CRAM and must already have a corresponding `.fai` index. Reference contig names and lengths must match the alignment header. Input is read sequentially, so a BAM/CRAM index is not required. Standard input is not supported.
 
-Oxoscope excludes unmapped, secondary, supplementary, duplicate, QC-failed,
-and low-MAPQ records. Missing or low base qualities and noncanonical bases do
-not contribute observations. A mismatch is counted only when both immediately
-adjacent aligned observations are high-quality canonical matches; CIGAR
-boundaries, indels, skips, clipping, adjacent mismatches, and alignment ends
-therefore prevent it from being counted as a clean substitution.
+The alignment file must be coordinate-sorted. Oxoscope checks the header sort declaration when present and also verifies reference/position order while scanning.
+
+### Options
+
+| Option | Default | Description |
+| --- | ---: | --- |
+| `-r, --reference FILE` | required | Indexed reference FASTA used for read/reference comparison and CRAM decoding. |
+| `-q, --mapq INT` | `30` | Minimum alignment mapping quality, from 0 to 255. |
+| `-Q, --baseq INT` | `20` | Minimum base quality, from 0 to 254. Missing qualities are excluded. |
+| `-t, --threads INT` | `2` | Number of HTSlib decoding threads, from 1 to 256. |
+| `-h, --help` | — | Show command-line help and exit. |
+| `--version` | — | Show the Oxoscope source version and loaded HTSlib version, then exit. |
+
+Unmapped, secondary, supplementary, duplicate, and vendor/platform QC-failed records are excluded, as are records below the MAPQ threshold. Proper pairing and a mapped mate are not required. Oxoscope does not correct overlapping mates, so overlapping observations may contribute independently.
+
+At the base level, only canonical A, C, G, and T read/reference observations meeting the base-quality threshold are eligible. Ambiguous bases and missing qualities are excluded. A mismatch is counted only when its immediate aligned neighbors on both sides are qualifying matches; mismatches at alignment-block boundaries, in adjacent mismatch runs, or next to insertions, deletions, reference skips, or clipping are not counted. Oxoscope compares the packed read sequence directly with the reference and does not use MD tags.
+
+## Example
+
+Here is a typical result for the publicly available GIAB NA12878 exome:
+
+* [BAM](https://ftp.ncbi.nlm.nih.gov/ReferenceSamples/giab/data/NA12878/Garvan_NA12878_HG001_HiSeq_Exome/project.NIST_NIST7035_H7AP8ADXX_TAAGGCGA_1_NA12878.bwa.markDuplicates.bam)
+* [Reference FASTA](https://hgdownload.soe.ucsc.edu/goldenPath/hg19/bigZips/hg19.fa.gz)
+
+Decompress the reference and create its FASTA index before running Oxoscope (for example, with `samtools faidx hg19.fa`).
+
+```bash
+./oxoscope -r hg19.fa project.NIST_NIST7035_H7AP8ADXX_TAAGGCGA_1_NA12878.bwa.markDuplicates.bam
+```
+
+```text
+Substitution burden
+
+Class          Substitutions    Opportunities    Rate (%)
+---------------------------------------------------------
+C>A / G>T            887,358    1,464,912,444     0.06057
+
+A>C / T>G            166,828    1,533,893,242     0.01088
+A>T / T>A            146,879    1,533,893,242     0.00958
+C>G / G>C            229,352    1,464,912,444     0.01566
+
+A>G / T>C            801,497    1,533,893,242     0.05225
+C>T / G>A            840,146    1,464,912,444     0.05735
+---------------------------------------------------------
+
+Summary
+
+OxoG rate          0.06057%
+Other TV rate      0.01198%
+OxoG enrichment    5.06x
+OxoG share of TV   62.03%
+Rate composition   1.00 : 0.22 : 1.11
+
+Processing report
+
+39,731,146 alignments read; 31,360,641 analyzed (78.93%).
+2,998,805,686 qualifying bases; 3,072,060 clean substitutions.
+```
+
+`Substitutions` is the number of qualifying mismatches in each complementary substitution class. `Opportunities` is the corresponding number of qualifying reference-base observations at which substitutions of that class could have been observed, and `Rate (%)` is their ratio expressed as a percentage.
+
+`OxoG rate` is the opportunity-normalized C>A / G>T rate. `Other TV rate` pools the substitution counts and opportunities of the other three transversion classes; it is not a mean of their individual rates. `OxoG enrichment` is the OxoG rate divided by that pooled background rate. `OxoG share of TV` is the count-based fraction of all observed transversions belonging to the C>A / G>T class. `Rate composition` is the opportunity-normalized aggregate rate ratio `transitions : other-TV : OxoG`, with the transition rate fixed to 1.00.
+
+The final processing report shows the number of records read, the number passing record-level filters, their percentage, the qualifying aligned-base observations, and the clean substitutions counted.
+
+## Interpretation
+
+Oxoscope's output is advisory: it does not apply a universal threshold, label a sample as good or bad, or decide whether individual variants are artifacts.
+
+The reported substitution profile is intended to be interpreted in the context of the assay, library preparation, sequencing platform, other samples from the same workflow, and the requirements of downstream analysis.
+
+## Memory usage
+
+The current implementation keeps the complete reference sequence of the active contig in memory. For a human reference, peak memory use is therefore typically in the hundreds of megabytes.
+
+With CRAM input, HTSlib also loads reference sequence internally and may keep additional contigs live during threaded decoding, so CRAM can require substantially more memory than BAM. Memory use remains bounded by reference and decoder state rather than growing with the number of alignments processed.
+
+## AI-assisted development
+
+Oxoscope was developed with extensive assistance from OpenAI Codex and ChatGPT, including implementation, code review, testing, performance investigation, and documentation. Scientific requirements, validation, and final design decisions were human-directed.
+
+## License
+
+Oxoscope is licensed under the [Apache License 2.0](LICENSE).
