@@ -58,17 +58,19 @@ The reference is required for both BAM and CRAM and must already have a correspo
 
 The alignment file must be coordinate-sorted. Oxoscope checks the header sort declaration when present and also verifies reference/position order while scanning.
 
-### Options
+## Options
 
-| Option | Default | Description |
-| --- | ---: | --- |
-| `-r, --reference FILE` | required | Indexed reference FASTA used for read/reference comparison and CRAM decoding. |
-| `-q, --mapq INT` | `30` | Minimum alignment mapping quality, from 0 to 254. MAPQ 255 is excluded by default. |
-| `--include-mapq-255` | off | Include MAPQ 255 records regardless of `-q` (used by aligners like STAR). |
-| `-Q, --baseq INT` | `20` | Minimum base quality, from 0 to 254. Missing qualities are excluded. |
-| `-t, --threads INT` | `2` | Number of HTSlib decoding threads, from 1 to 256. |
-| `-h, --help` | — | Show command-line help and exit. |
-| `--version` | — | Show the Oxoscope source version and loaded HTSlib version, then exit. |
+```
+  -r, --reference FILE     Reference FASTA (.fai index required)
+  -q, --mapq INT           Minimum mapping quality, 0–254 [30]
+                           Note: MAPQ 255 is excluded unless explicitly included
+      --include-mapq-255   Include MAPQ 255 regardless of -q
+                           Note: useful for aligners such as STAR
+  -Q, --baseq INT          Minimum base quality, 0–254 [20]
+  -t, --threads INT        HTSlib decoding threads [2]
+  -h, --help               Show help and exit
+      --version            Show version and exit
+```
 
 Unmapped, secondary, supplementary, duplicate, vendor/platform QC-failed, and missing-SEQ records are excluded, as are records below the MAPQ threshold. Proper pairing and a mapped mate are not required. Oxoscope does not correct overlapping mates, so overlapping observations may contribute independently.
 
@@ -81,10 +83,11 @@ Here is a typical result for the publicly available GIAB NA12878 exome:
 * [BAM](https://ftp.ncbi.nlm.nih.gov/ReferenceSamples/giab/data/NA12878/Garvan_NA12878_HG001_HiSeq_Exome/project.NIST_NIST7035_H7AP8ADXX_TAAGGCGA_1_NA12878.bwa.markDuplicates.bam)
 * [Reference FASTA](https://hgdownload.soe.ucsc.edu/goldenPath/hg19/bigZips/hg19.fa.gz)
 
-Decompress the reference and create its FASTA index before running Oxoscope (for example, with `samtools faidx hg19.fa`).
+Decompress the reference and create its FASTA index first (`samtools faidx hg19.fa`).
 
 ```bash
-./oxoscope -r hg19.fa project.NIST_NIST7035_H7AP8ADXX_TAAGGCGA_1_NA12878.bwa.markDuplicates.bam
+./oxoscope -r hg19.fa \
+  project.NIST_NIST7035_H7AP8ADXX_TAAGGCGA_1_NA12878.bwa.markDuplicates.bam
 ```
 
 ```text
