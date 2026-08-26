@@ -233,9 +233,23 @@ grep -q '^5,005 qualifying bases; 1,001 clean substitutions.$' "$CASE_DIR/comma.
     fail "comma-grouped observation counts"
 
 "$PROGRAM" --help >"$CASE_DIR/help.txt"
-grep -q -- '--reference' "$CASE_DIR/help.txt" || fail "help output"
-grep -Fq -- '0..254; 255 excluded' "$CASE_DIR/help.txt" || fail "MAPQ help output"
-grep -Fq -- '--include-mapq-255' "$CASE_DIR/help.txt" || fail "MAPQ 255 help output"
+cat >"$CASE_DIR/help.expected" <<'EOF'
+Usage: oxoscope [options] -r reference.fa input.bam|input.cram
+
+Detect clean, isolated substitution burdens in coordinate-sorted alignments.
+
+Options:
+  -r, --reference FILE     Reference FASTA (.fai index required)
+  -q, --mapq INT           Minimum mapping quality, 0–254 [30]
+                           Note: MAPQ 255 is excluded unless explicitly included
+      --include-mapq-255   Include MAPQ 255 regardless of -q
+                           Note: useful for aligners such as STAR
+  -Q, --baseq INT          Minimum base quality, 0–254 [20]
+  -t, --threads INT        HTSlib decoding threads [2]
+  -h, --help               Show help and exit
+      --version            Show version and exit
+EOF
+cmp -s "$CASE_DIR/help.expected" "$CASE_DIR/help.txt" || fail "help output"
 "$PROGRAM" --version >"$CASE_DIR/version.txt"
 test "$(wc -l <"$CASE_DIR/version.txt")" -eq 2 || fail "version line count"
 sed -n '1p' "$CASE_DIR/version.txt" |

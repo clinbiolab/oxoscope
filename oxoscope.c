@@ -55,13 +55,15 @@ static void usage(FILE *stream)
             "Detect clean, isolated substitution burdens in coordinate-sorted alignments.\n"
             "\n"
             "Options:\n"
-            "  -r, --reference FILE  Reference FASTA (required; indexed with .fai)\n"
-            "  -q, --mapq INT         Minimum mapping quality, 0..254; 255 excluded [30]\n"
-            "      --include-mapq-255 Include MAPQ 255 regardless of -q (e.g. STAR)\n"
-            "  -Q, --baseq INT        Minimum base quality [20]\n"
-            "  -t, --threads INT      HTSlib decoding threads [2]\n"
-            "  -h, --help             Show this help and exit\n"
-            "      --version          Show version and exit\n");
+            "  -r, --reference FILE     Reference FASTA (.fai index required)\n"
+            "  -q, --mapq INT           Minimum mapping quality, 0–254 [30]\n"
+            "                           Note: MAPQ 255 is excluded unless explicitly included\n"
+            "      --include-mapq-255   Include MAPQ 255 regardless of -q\n"
+            "                           Note: useful for aligners such as STAR\n"
+            "  -Q, --baseq INT          Minimum base quality, 0–254 [20]\n"
+            "  -t, --threads INT        HTSlib decoding threads [2]\n"
+            "  -h, --help               Show help and exit\n"
+            "      --version            Show version and exit\n");
 }
 
 static int parse_int(const char *text, int min, int max, const char *name, int *out)
