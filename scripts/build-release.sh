@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs inside the disposable Debian builder. scripts/ci-build.sh is the entry point.
+# Runs inside the disposable Debian chroot. scripts/ci-build.sh is the entry point.
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -7,6 +7,7 @@ source "$repo/scripts/release.env"
 fixtures=${1:?usage: build-release.sh TEMPORARY_FIXTURE_DIRECTORY}
 cd "$repo"
 [[ $(uname -m) == x86_64 ]] || { echo 'Release build requires x86-64.' >&2; exit 1; }
+[[ -f /bootstrap-info.txt ]] || { echo 'Run this script through scripts/ci-build.sh.' >&2; exit 1; }
 work=$(mktemp -d /tmp/oxoscope-build.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -14,9 +15,9 @@ trap 'exit 1' HUP INT TERM
 export DEBIAN_FRONTEND=noninteractive
 # Debian 11's security packages have moved off the live mirrors. Keep apt's
 # normal signature and metadata checks against the official archive.
-cat >/etc/apt/sources.list <<'EOF'
-deb http://archive.debian.org/debian bullseye main
-deb http://archive.debian.org/debian-security bullseye-security main
+cat >/etc/apt/sources.list <<EOF
+deb $DEBIAN_MIRROR $DEBIAN_SUITE main
+deb $DEBIAN_SECURITY_MIRROR $DEBIAN_SUITE-security main
 EOF
 apt-get update
 apt-get install --yes --no-install-recommends \
@@ -71,7 +72,7 @@ unset LD_LIBRARY_PATH
 make test-integration LDLIBS="$static_libs"
 perl scripts/inspect-binary.pl ./oxoscope
 
-# A separate, ephemeral set for tests in clean runtime containers (no samtools).
+# A separate, ephemeral set for tests in clean runtime chroots (no samtools).
 mkdir -p "$fixtures"
 sh tests/generate.sh "$fixtures"
 
@@ -91,7 +92,8 @@ done
     printf 'Oxoscope distribution: %s\nOxoscope commit: %s\n' "$version" "$commit"
     printf 'HTSlib tag: %s\nHTSlib commit: %s\n' "$HTSLIB_TAG" "$HTSLIB_COMMIT"
     git -C "$hts" submodule status --recursive
-    printf 'Builder: %s\n' "$BUILD_IMAGE"
+    printf 'Builder: Debian %s amd64 chroot\n' "$DEBIAN_SUITE"
+    cat /bootstrap-info.txt
     printf 'Debian package sources:\n'
     cat /etc/apt/sources.list
     printf 'Target: Linux x86-64, GLIBC <= 2.31\n'

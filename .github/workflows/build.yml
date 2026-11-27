@@ -19,6 +19,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Install bootstrap tools on the runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            debootstrap debian-archive-keyring ubuntu-keyring ca-certificates gpgv
       - name: Build, test, package and check compatibility
         env:
           DIST_VERSION: ${{ inputs.version }}
