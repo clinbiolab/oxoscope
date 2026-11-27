@@ -17,7 +17,32 @@ Each class is normalized by the number of qualifying reference bases flanked by 
 
 ## Installation
 
-Oxoscope requires a C compiler, standard build tools, and HTSlib.
+### Release binary (Linux x86-64)
+
+Tagged [GitHub Releases](https://github.com/clinbiolab/oxoscope/releases) provide
+an archive and a `.sha256` file. Download both files for the chosen version,
+verify the checksum, extract the archive and run `oxoscope` from its directory:
+
+```bash
+sha256sum --check 'oxoscope-<version>-linux-x86_64.tar.gz.sha256'
+tar -xzf 'oxoscope-<version>-linux-x86_64.tar.gz'
+'./oxoscope-<version>-linux-x86_64/oxoscope' --version
+```
+
+The binary targets Debian 11+ / Ubuntu 22.04 LTS+ on x86-64 (GLIBC 2.31 or later).
+HTSlib and the compression libraries are embedded; installing HTSlib, samtools,
+Docker or a compiler is not required to run it. Reference FASTA and its existing
+`.fai` index are still required. Release binaries support local files; HTSlib
+plugins, curl, S3 and GCS support are disabled. Libdeflate, zlib, bzip2 and LZMA
+support are included.
+
+The archive includes the applicable licenses and `BUILDINFO.txt` with source
+revisions, builder image, compiler flags and Debian package versions.
+
+### Build from source
+
+Oxoscope requires a C compiler, standard build tools, pkg-config and **HTSlib
+1.17 or later**. Ordinary `make` uses installed dependencies and downloads nothing.
 
 ```bash
 git clone https://github.com/clinbiolab/oxoscope.git
@@ -25,12 +50,16 @@ cd oxoscope
 make
 ```
 
-On Debian-based systems, the required build environment can be installed with:
+On Debian-based systems whose repositories provide HTSlib 1.17 or later:
 
 ```bash
 sudo apt-get update
 sudo apt-get install build-essential pkg-config libhts-dev
+pkg-config --atleast-version=1.17 htslib
 ```
+
+Debian 11 and Ubuntu 22.04 ship older HTSlib versions. Use the release binary on
+those systems, or build a suitable HTSlib yourself and select it as below.
 
 To build against a configured and successfully built HTSlib source tree instead of the system HTSlib:
 
@@ -46,6 +75,50 @@ LD_LIBRARY_PATH=/path/to/htslib ./oxoscope ...
 ```
 
 Oxoscope records the HTSlib version it was built against and refuses to run if the loaded runtime version does not match.
+
+## Testing
+
+`make test` runs native formatting, CLI, version and release-policy checks. It
+uses the build dependencies, Git, Bash and Perl, and does **not** require samtools.
+`make sanitize` runs the native checks with AddressSanitizer and UBSan.
+
+The optional `make test-integration` additionally requires samtools. A Perl
+recipe constructs artificial references and reads from lengths, positions and
+numeric substitutions in temporary directories. Samtools creates the temporary
+BAM/CRAM files there. Tests check expected counts and agreement between BAM and
+CRAM with one and two decoding threads. Temporary data is removed on success,
+failure or interruption; it is never committed, downloaded as a fixture, included
+in a release, or uploaded as a CI artifact.
+
+## CI and releases
+
+CI runs on branch pushes and pull requests. A merge is covered by the resulting
+branch push. Both CI and tagged releases call the same build procedure:
+
+```bash
+bash scripts/ci-build.sh
+```
+
+This explicit release procedure requires Docker and a clean Git checkout. It
+installs build/test packages in a disposable Debian 11 container, checks out
+HTSlib at the full commit pinned in `scripts/release.env`, initializes its pinned
+htscodecs submodule, and generates configure using `autoreconf -i`. No HTSlib
+submodule is added to Oxoscope. Compression archives come from Debian packages;
+the resulting executable retains only glibc-family shared dependencies.
+
+The procedure tests the build, packages only explicitly selected release files,
+and runs the extracted executable in clean Debian 11 and Ubuntu 22.04 containers
+without samtools or HTSlib installed and with networking disabled. Generated
+inputs remain in temporary storage on that runner. CI uploads only the tested
+archive and checksum. Image/source pins are fixed; Debian package versions are
+recorded in `BUILDINFO.txt` and can change when repository updates are applied.
+
+To publish, commit a nonempty `release-notes/<tag>.md`, merge the release commit
+into `main`, then create and push an annotated `vX.Y.Z` or `vX.Y.Z-rc.N` tag.
+The [release notes instructions](release-notes/README.md) describe this policy.
+Release notes become the GitHub Release description. Publishing runs only after
+the build and compatibility tests pass, in a separate job with write permission.
+Existing releases are never overwritten.
 
 ## Usage
 

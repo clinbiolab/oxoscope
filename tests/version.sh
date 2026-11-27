@@ -3,7 +3,12 @@ set -eu
 
 SOURCE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 CASE_DIR=$(mktemp -d /tmp/oxoscope-version-test.XXXXXX)
-trap 'rm -rf "$CASE_DIR"' EXIT HUP INT TERM
+trap 'rm -rf "$CASE_DIR"' EXIT
+trap 'exit 1' HUP INT TERM
+
+if test -n "${HTSLIB:-}"; then
+    HTSLIB=$(CDPATH= cd -- "$HTSLIB" && pwd)
+fi
 
 fail()
 {

@@ -3,3 +3,15 @@
 /oxoscope
 /oxoscope-sanitize
 /*.o
+/dist/
+# Test inputs must be generated in temporary directories, never committed.
+*.sam
+*.bam
+*.bai
+*.cram
+*.crai
+*.fa
+*.fasta
+*.fai
+*.fastq
+*.fq

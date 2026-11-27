@@ -49,6 +49,15 @@ ifneq ($(HTSLIB_VERSION_OK),yes)
 $(error could not determine a valid HTSlib build version from $(HTSLIB_PACKAGE))
 endif
 
+HTSLIB_MINIMUM_OK := $(shell \
+	version="$(HTSLIB_VERSION)"; major=$${version%%.*}; \
+	rest=$${version#*.}; minor=$${rest%%.*}; minor=$${minor%%[!0-9]*}; \
+	{ test "$$major" -gt 1 || \
+	  { test "$$major" -eq 1 && test "$$minor" -ge 17; }; } 2>/dev/null && printf yes)
+ifneq ($(HTSLIB_MINIMUM_OK),yes)
+$(error HTSlib >= 1.17 is required; found $(HTSLIB_VERSION))
+endif
+
 HTSLIB_CPPFLAGS := $(shell $(HTSLIB_PKG_CONFIG) --cflags $(HTSLIB_PACKAGE))
 ifneq ($(strip $(HTSLIB)),)
 HTSLIB_CPPFLAGS := $(filter-out -I$(HTSLIB_DIR),$(HTSLIB_CPPFLAGS)) -isystem $(HTSLIB_DIR)
@@ -61,7 +70,7 @@ CFLAGS ?= -O3 -g
 CFLAGS += -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow
 LDLIBS += $(shell $(HTSLIB_PKG_CONFIG) --libs $(HTSLIB_PACKAGE))
 
-.PHONY: all clean test sanitize FORCE
+.PHONY: all clean test test-integration sanitize FORCE
 
 all: oxoscope
 
@@ -72,8 +81,13 @@ oxoscope.o: oxoscope.c FORCE
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
 test: oxoscope
-	./tests/run.sh ./oxoscope
+	sh ./tests/native.sh ./oxoscope
 	./tests/version.sh
+	bash ./tests/release.sh
+
+# Optional: generated BAM/CRAM tests require samtools (used by CI/releases).
+test-integration: oxoscope
+	sh ./tests/run.sh ./oxoscope
 
 oxoscope-sanitize: oxoscope.c FORCE
 	$(CC) $(CPPFLAGS) -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
@@ -83,7 +97,7 @@ oxoscope-sanitize: oxoscope.c FORCE
 
 sanitize: oxoscope-sanitize
 	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 \
-	UBSAN_OPTIONS=halt_on_error=1 ./tests/run.sh ./oxoscope-sanitize
+	UBSAN_OPTIONS=halt_on_error=1 sh ./tests/native.sh ./oxoscope-sanitize
 
 clean:
 	rm -f oxoscope oxoscope-sanitize oxoscope.o
