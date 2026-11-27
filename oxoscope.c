@@ -133,7 +133,7 @@ static int parse_options(int argc, char **argv, options_t *opt)
         return -1;
     }
     if (strcmp(argv[optind], "-") == 0) {
-        fprintf(stderr, "oxoscope: stdin input is not supported in version 1\n");
+        fprintf(stderr, "oxoscope: stdin input is not supported\n");
         return -1;
     }
     opt->input = argv[optind];
@@ -354,7 +354,7 @@ static int process(const options_t *opt, stats_t *stats)
     }
     const htsFormat *format = hts_get_format(input);
     if (format == NULL || (format->format != bam && format->format != cram)) {
-        fprintf(stderr, "oxoscope: unsupported input '%s'; version 1 accepts BAM or CRAM\n",
+        fprintf(stderr, "oxoscope: unsupported input '%s'; expected BAM or CRAM\n",
                 opt->input);
         goto done;
     }

@@ -70,6 +70,9 @@ ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 static_libs="$prefix/lib/libhts.a -Wl,-Bstatic -ldeflate -lz -lbz2 -llzma -Wl,-Bdynamic -lm -pthread"
 unset LD_LIBRARY_PATH
 make test-integration LDLIBS="$static_libs"
+if [[ "$version" != dev-* ]]; then
+    ./oxoscope --version | grep -Fx "oxoscope v$version"
+fi
 perl scripts/inspect-binary.pl ./oxoscope
 
 # A separate, ephemeral set for tests in clean runtime chroots (no samtools).

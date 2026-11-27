@@ -1,10 +1,13 @@
 CC ?= cc
 PKG_CONFIG ?= pkg-config
 GIT_VERSION := $(shell \
-	version=$$(git rev-parse --short=7 HEAD 2>/dev/null) || version=unknown; \
-	if [ "$$version" != unknown ]; then \
-		status=$$(git status --porcelain --untracked-files=no 2>/dev/null) || version=unknown; \
-		if [ "$$version" != unknown ] && [ -n "$$status" ]; then \
+	version=unknown; \
+	if [ "$$(git rev-parse --is-inside-work-tree 2>/dev/null)" = true ]; then \
+		version=$$(git describe --tags --exact-match HEAD 2>/dev/null) || \
+			version=$$(git rev-parse --verify HEAD 2>/dev/null | cut -c 1-7); \
+		test -n "$$version" || version=unknown; \
+		status=$$(git status --porcelain --untracked-files=normal 2>/dev/null) || version=unknown; \
+		if [ -n "$$status" ]; then \
 			version="$$version-dev"; \
 		fi; \
 	fi; \

@@ -58,10 +58,11 @@ Options:
       --version            Show version and exit
 EOF
 cmp -s "$CASE_DIR/help.expected" "$CASE_DIR/help.txt" || fail "help output"
-"$PROGRAM" --version >"$CASE_DIR/version.txt"
+"$PROGRAM" --version >"$CASE_DIR/version.txt" 2>"$CASE_DIR/version.err"
+test ! -s "$CASE_DIR/version.err" || fail "unexpected version stderr output"
 test "$(wc -l <"$CASE_DIR/version.txt")" -eq 2 || fail "version line count"
 sed -n '1p' "$CASE_DIR/version.txt" |
-    grep -Eq '^oxoscope ([0-9a-f]{7}(-dev)?|unknown)$' ||
+    grep -Eq '^oxoscope ([0-9a-f]{7}|v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?|unknown)(-dev)?$' ||
     fail "version output"
 sed -n '2p' "$CASE_DIR/version.txt" |
     grep -Eq '^htslib [0-9A-Za-z][0-9A-Za-z._+-]*$' ||

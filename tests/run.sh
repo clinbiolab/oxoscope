@@ -25,7 +25,9 @@ expect_failure()
 
 sh ./tests/generate.sh "$CASE_DIR"
 
-"$PROGRAM" -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam" >"$CASE_DIR/result.txt"
+"$PROGRAM" -r "$CASE_DIR/ref.fa" "$CASE_DIR/cases.bam" \
+    >"$CASE_DIR/result.txt" 2>"$CASE_DIR/result.err"
+test ! -s "$CASE_DIR/result.err" || fail "unexpected stderr on successful processing"
 
 for row in \
     '^C>A / G>T +2 +6 +33\.33333$' \

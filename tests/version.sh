@@ -37,10 +37,12 @@ expect_version()
 }
 
 mkdir "$CASE_DIR/repository"
-cp "$SOURCE_DIR/Makefile" "$SOURCE_DIR/oxoscope.c" "$CASE_DIR/repository/"
+cp "$SOURCE_DIR/Makefile" "$SOURCE_DIR/oxoscope.c" "$SOURCE_DIR/.gitignore" "$CASE_DIR/repository/"
 printf 'tracked\n' >"$CASE_DIR/repository/tracked.txt"
 git -C "$CASE_DIR/repository" init -q
-git -C "$CASE_DIR/repository" add Makefile oxoscope.c tracked.txt
+git -C "$CASE_DIR/repository" config commit.gpgsign false
+git -C "$CASE_DIR/repository" config tag.gpgsign false
+git -C "$CASE_DIR/repository" add Makefile oxoscope.c .gitignore tracked.txt
 git -C "$CASE_DIR/repository" -c user.name=Oxoscope \
     -c user.email=oxoscope.invalid commit -qm initial
 
@@ -56,14 +58,40 @@ expect_version "$CASE_DIR/repository" "$digest-dev"
 git -C "$CASE_DIR/repository" restore --staged tracked.txt
 git -C "$CASE_DIR/repository" restore tracked.txt
 printf 'untracked\n' >"$CASE_DIR/repository/untracked.txt"
+expect_version "$CASE_DIR/repository" "$digest-dev"
+rm "$CASE_DIR/repository/untracked.txt"
 expect_version "$CASE_DIR/repository" "$digest"
 
 rm "$CASE_DIR/repository/tracked.txt"
 expect_version "$CASE_DIR/repository" "$digest-dev"
+git -C "$CASE_DIR/repository" restore tracked.txt
+
+# Both lightweight and annotated tags at HEAD are recognized.
+git -C "$CASE_DIR/repository" tag v1.2.3-rc.1
+expect_version "$CASE_DIR/repository" v1.2.3-rc.1
+printf 'modified\n' >>"$CASE_DIR/repository/tracked.txt"
+expect_version "$CASE_DIR/repository" v1.2.3-rc.1-dev
+git -C "$CASE_DIR/repository" restore tracked.txt
+git -C "$CASE_DIR/repository" -c user.name=Oxoscope \
+    -c user.email=oxoscope.invalid tag -a v1.2.3 -m release
+expect_version "$CASE_DIR/repository" v1.2.3
+printf 'untracked\n' >"$CASE_DIR/repository/untracked.txt"
+expect_version "$CASE_DIR/repository" v1.2.3-dev
+rm "$CASE_DIR/repository/untracked.txt"
+
+# An ancestor's tag must not be used for an untagged HEAD.
+git -C "$CASE_DIR/repository" -c user.name=Oxoscope \
+    -c user.email=oxoscope.invalid commit --allow-empty -qm next
+digest=$(git -C "$CASE_DIR/repository" rev-parse --short=7 HEAD)
+expect_version "$CASE_DIR/repository" "$digest"
 
 mkdir "$CASE_DIR/outside-git"
 cp "$SOURCE_DIR/Makefile" "$SOURCE_DIR/oxoscope.c" "$CASE_DIR/outside-git/"
 expect_version "$CASE_DIR/outside-git" unknown
+
+# An initialized repository without a commit still reports its dirty state.
+git -C "$CASE_DIR/outside-git" init -q
+expect_version "$CASE_DIR/outside-git" unknown-dev
 
 mkdir "$CASE_DIR/not-htslib"
 if make --no-print-directory -C "$CASE_DIR/repository" \
