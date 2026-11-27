@@ -12,6 +12,12 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 
 export DEBIAN_FRONTEND=noninteractive
+# Debian 11's security packages have moved off the live mirrors. Keep apt's
+# normal signature and metadata checks against the official archive.
+cat >/etc/apt/sources.list <<'EOF'
+deb http://archive.debian.org/debian bullseye main
+deb http://archive.debian.org/debian-security bullseye-security main
+EOF
 apt-get update
 apt-get install --yes --no-install-recommends \
     build-essential autoconf automake git ca-certificates pkg-config perl \
@@ -86,6 +92,8 @@ done
     printf 'HTSlib tag: %s\nHTSlib commit: %s\n' "$HTSLIB_TAG" "$HTSLIB_COMMIT"
     git -C "$hts" submodule status --recursive
     printf 'Builder: %s\n' "$BUILD_IMAGE"
+    printf 'Debian package sources:\n'
+    cat /etc/apt/sources.list
     printf 'Target: Linux x86-64, GLIBC <= 2.31\n'
     printf 'Static: HTSlib, htscodecs, libdeflate, zlib, bzip2, liblzma\n'
     printf 'Disabled: plugins, libcurl, S3, GCS\n'

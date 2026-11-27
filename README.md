@@ -100,7 +100,8 @@ bash scripts/ci-build.sh
 ```
 
 This explicit release procedure requires Docker and a clean Git checkout. It
-installs build/test packages in a disposable Debian 11 container, checks out
+installs build/test packages from Debian's signed archive repositories in a
+disposable Debian 11 container, checks out
 HTSlib at the full commit pinned in `scripts/release.env`, initializes its pinned
 htscodecs submodule, and generates configure using `autoreconf -i`. No HTSlib
 submodule is added to Oxoscope. Compression archives come from Debian packages;
@@ -110,8 +111,8 @@ The procedure tests the build, packages only explicitly selected release files,
 and runs the extracted executable in clean Debian 11 and Ubuntu 22.04 containers
 without samtools or HTSlib installed and with networking disabled. Generated
 inputs remain in temporary storage on that runner. CI uploads only the tested
-archive and checksum. Image/source pins are fixed; Debian package versions are
-recorded in `BUILDINFO.txt` and can change when repository updates are applied.
+archive and checksum. Image/source pins are fixed; Debian package sources and
+versions are recorded in `BUILDINFO.txt`.
 
 To publish, commit a nonempty `release-notes/<tag>.md`, merge the release commit
 into `main`, then create and push an annotated `vX.Y.Z` or `vX.Y.Z-rc.N` tag.
