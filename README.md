@@ -26,7 +26,7 @@ tar -xzf 'oxoscope-<version>-linux-x86_64.tar.gz'
 './oxoscope-<version>-linux-x86_64/oxoscope' --version
 ```
 
-The binary targets Debian 11+ / Ubuntu 22.04 LTS+ on x86-64 (glibc 2.31 or later). HTSlib and the compression libraries are linked statically, so they do not need to be installed separately.
+The binary targets Debian 11+ / Ubuntu 22.04 LTS+ on x86-64 (glibc 2.31 or later). HTSlib 1.25 and the compression libraries are linked statically, so they do not need to be installed separately.
 
 ### Build from source
 
